@@ -1,0 +1,56 @@
+Attribute VB_Name = "modNavigation"
+'==============================================================================
+' Module    : modNavigation
+' Project    : CATIA Drawing Spell Checker (POC)
+' Layer      : Domain service
+' Purpose    : When the user selects an error, try to bring the relevant part of
+'              the drawing into view: activate the correct sheet and view, then
+'              select (highlight) the underlying CATIA object so the user can see
+'              exactly where the misspelling is.
+'
+' Best-effort: all steps are guarded. If the API will not let us select a given
+'              object, we still activate the sheet/view; the form always shows
+'              the textual location as a fallback.
+'
+' Note       : Uses the global CATIA application object provided by the host.
+' Dependencies : clsSpellError, clsAnnotation.
+'==============================================================================
+Option Explicit
+
+'------------------------------------------------------------------------------
+' Sub      : NavigateTo
+' Purpose  : Activate sheet + view of the error's annotation and select its
+'            CATIA object. Parameter is named spellErr to avoid shadowing the
+'            VBA Err object.
+'------------------------------------------------------------------------------
+Public Sub NavigateTo(ByVal spellErr As clsSpellError)
+    Dim ann As clsAnnotation
+    Dim doc As Object
+    Dim sheet As Object
+    Dim view As Object
+    Dim selection As Object
+
+    On Error Resume Next
+
+    If spellErr Is Nothing Then Exit Sub
+    Set ann = spellErr.Annotation
+    If ann Is Nothing Then Exit Sub
+
+    Set doc = CATIA.ActiveDocument
+    If doc Is Nothing Then Exit Sub
+
+    ' Activate the owning sheet, then the owning view.
+    Set sheet = doc.sheets.Item(ann.SheetIndex)
+    If Not sheet Is Nothing Then
+        sheet.Activate
+        Set view = sheet.Views.Item(ann.ViewIndex)
+        If Not view Is Nothing Then view.Activate
+    End If
+
+    ' Try to select/highlight the actual object.
+    Set selection = doc.selection
+    If Not selection Is Nothing Then
+        selection.Clear
+        If Not ann.CatiaObject Is Nothing Then selection.Add ann.CatiaObject
+    End If
+End Sub

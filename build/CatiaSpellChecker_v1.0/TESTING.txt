@@ -1,0 +1,126 @@
+==============================================================================
+  CATIA Drawing Spell Checker  v1.0  -  TESTING INSTRUCTIONS
+==============================================================================
+
+Thank you for testing the Drawing Spell Checker. It scans the text in a
+CATDrawing (notes, dimensions, table cells, titles) and reports possible
+spelling mistakes, using Microsoft Word as the dictionary in the background.
+
+------------------------------------------------------------------------------
+WHAT YOU NEED (please confirm before starting)
+------------------------------------------------------------------------------
+  1. CATIA V5 R24                (must be R24 - VBA is version-sensitive)
+  2. Microsoft Word installed    (this is the spell engine, runs invisibly)
+  3. Word proofing tools for your language installed
+  4. Macros allowed in CATIA (not blocked by your IT policy)
+
+------------------------------------------------------------------------------
+FILES IN THIS PACKAGE
+------------------------------------------------------------------------------
+  CatiaSpellChecker.catvba   The application (all code + the window)
+  CompanyDictionary.txt      Custom word list (names/terms to treat as correct)
+  TESTING.txt                This file
+  source_backup\             (Ignore - source code, only for developers)
+
+------------------------------------------------------------------------------
+ONE-TIME SETUP (about 2 minutes)
+------------------------------------------------------------------------------
+  1. Create a folder:            C:\CATIA_SpellCheck
+  2. Copy CompanyDictionary.txt  into  C:\CATIA_SpellCheck
+  3. Copy CatiaSpellChecker.catvba anywhere you like (e.g. the same folder,
+     or a shared network drive so everyone uses one copy).
+
+------------------------------------------------------------------------------
+ADD THE MACRO LIBRARY TO CATIA (one time)
+------------------------------------------------------------------------------
+  1. Start CATIA V5 R24.
+  2. Menu:  Tools -> Macro -> Macro Libraries...
+  3. Set "Library type" to:  VBA Projects
+     (If CatiaSpellChecker.catvba does not show up when you browse, this
+     dropdown is almost always the reason - make sure it says VBA Projects,
+     not Macro Libraries or Directories.)
+  4. Click "Add existing library..."
+  5. Browse to and select:   CatiaSpellChecker.catvba
+  6. Click Close.
+
+------------------------------------------------------------------------------
+RUN THE SPELL CHECKER
+------------------------------------------------------------------------------
+  1. Open a CATDrawing (.CATDrawing) - you must have a drawing open.
+  2. Menu:  Tools -> Macro -> Macros...
+  3. The list shows the project's modules (this is normal for VBA libraries).
+     Select:  modMain
+  4. Click:   Run
+  5. The Spell Checker window opens. Click "Scan Drawing".
+  6. Review the list of possible errors. For each one you can:
+        Ignore / Ignore All  - leave the word as it is
+        Replace / Replace All - change it to the suggested word
+        Export Report        - save the full list to Excel
+  7. Use the list or the Previous/Next buttons to move between errors.
+     Selecting an error highlights it on the drawing.
+
+------------------------------------------------------------------------------
+OPTIONAL: ADD A TOOLBAR ICON (skip the Macros list entirely)
+------------------------------------------------------------------------------
+  If you'd rather not open Tools -> Macro -> Macros... every time, add a
+  one-click icon instead:
+    1. Tools -> Customize -> Toolbars tab -> New... -> name it, e.g. "Spell Check"
+    2. Commands tab -> category "Macros" -> find modMain in the list
+    3. Drag it onto your new toolbar
+    4. (Optional) Right-click the new button -> Change Icon... -> pick an image
+    5. Close Customize. Click the icon any time to launch the spell checker.
+  This is saved per computer, so each person who wants it sets it up once.
+
+------------------------------------------------------------------------------
+IF SOMETHING GOES WRONG
+------------------------------------------------------------------------------
+  The Macros window shows several names (modWordEngine, modConfig, ...)
+        -> This is normal - CATIA lists every module in the project.
+           Select  modMain  and click Run - that is the only
+           one meant to be run directly; the others are internal.
+           TIP: see "Add a Toolbar Icon" below to skip this list
+           entirely after the first time.
+
+  Run on modMain gives an error, or nothing happens
+        -> 1. In the Macros window, check the dropdown at the top is
+              set to CatiaSpellChecker.catvba
+           2. Then: Tools -> Macro -> Visual Basic Editor, menu
+              Debug -> Compile, then File -> Save. Close and reopen
+              the Macros window. (One-time step per computer.)
+
+  CatiaSpellChecker.catvba does not appear when browsing to add it
+        -> In the Macro Libraries dialog, "Library type" must be set to
+           VBA Projects. It can reset to a different value (e.g. after
+           removing a library) - set it back to VBA Projects, then browse
+           again. If you type the full path directly into the File name
+           box and press Enter, that also works even if the file isn't
+           visible in the list.
+
+  "The active document is not a CATDrawing"
+        -> Open/activate a drawing window first, then scan.
+
+  Every word is reported as correct
+        -> Word proofing tools for your language are missing, or the wrong
+           language is set. Install the proofing tools.
+
+  "Microsoft Word could not be started"
+        -> Word is not installed / registered on this PC.
+
+  A macro will not run at all
+        -> Macros are blocked. Check Tools -> Options -> General -> Macros,
+           and your Windows/Office macro security policy.
+
+  Any other error
+        -> Please note the exact message (a screenshot is perfect) and send
+           it back so it can be fixed.
+
+------------------------------------------------------------------------------
+FEEDBACK
+------------------------------------------------------------------------------
+  Please report:
+    - Did the scan find the mistakes you expected?
+    - Any words wrongly flagged that should be added to CompanyDictionary.txt?
+    - Any error messages (with a screenshot).
+
+  Thank you!
+==============================================================================

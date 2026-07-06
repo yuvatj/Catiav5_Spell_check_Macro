@@ -1,0 +1,204 @@
+'==============================================================================
+' UserForm  : frmSpellChecker  -  CODE-BEHIND
+' Project    : CATIA Drawing Spell Checker (POC)
+' Layer      : Presentation (view)
+'
+' HOW TO USE THIS FILE
+'   1. Build the form's controls first, following docs/07_FormDesign.md
+'      (insert a UserForm, rename it to exactly  frmSpellChecker , add the
+'       controls with the exact names listed there).
+'   2. Open the form's code window (F7) and paste EVERYTHING below the line
+'      "  Option Explicit  " (keep a single Option Explicit at the top).
+'
+' RESPONSIBILITY
+'   This is a thin view. It only:
+'     * forwards button / list events to modController, and
+'     * exposes public methods the controller calls to update the display.
+'   It contains no spell-checking, CATIA or Excel logic.
+'==============================================================================
+Option Explicit
+
+' Guards against the ShowError->ListIndex assignment re-triggering lstErrors_Click.
+Private m_updating As Boolean
+
+' Number of columns shown in the results list.
+Private Const LIST_COLUMNS As Long = 6
+
+'==============================================================================
+' FORM LIFECYCLE
+'==============================================================================
+
+'------------------------------------------------------------------------------
+' UserForm_Initialize - configure the list, register with the controller, and
+' show the ready state.
+'------------------------------------------------------------------------------
+Private Sub UserForm_Initialize()
+    Me.Caption = modConfig.APP_TITLE & "   v" & modConfig.APP_VERSION
+
+    lstErrors.ColumnCount = LIST_COLUMNS
+    lstErrors.ColumnWidths = "70;70;75;75;85;55"   ' Word;Suggestion;Sheet;View;Type;Status
+
+    ' The four detail fields are display-only; the suggestion stays editable so
+    ' the user can adjust the proposed correction before replacing.
+    txtCurrentWord.Locked = True
+    txtSheet.Locked = True
+    txtView.Locked = True
+    txtObjectType.Locked = True
+    txtStatus.Locked = True
+    txtOriginalText.Locked = True
+
+    modController.BindForm Me
+    ClearDisplay
+    SetStatus modConfig.MSG_READY
+End Sub
+
+'------------------------------------------------------------------------------
+' UserForm_QueryClose - ensure the Word engine is released if the user closes
+' the window mid-session.
+'------------------------------------------------------------------------------
+Private Sub UserForm_QueryClose(Cancel As Integer, CloseMode As Integer)
+    modController.Cleanup
+End Sub
+
+'==============================================================================
+' BUTTON EVENTS  (each simply delegates to the controller)
+'==============================================================================
+
+Private Sub btnScan_Click()
+    modController.BindForm Me   ' re-bind in case VBA env was reset
+    modController.RunScan
+End Sub
+
+Private Sub btnNext_Click()
+    modController.GotoNextError
+End Sub
+
+Private Sub btnPrev_Click()
+    modController.GotoPreviousError
+End Sub
+
+Private Sub btnIgnore_Click()
+    modController.IgnoreCurrent
+End Sub
+
+Private Sub btnIgnoreAll_Click()
+    modController.IgnoreAll
+End Sub
+
+Private Sub btnReplace_Click()
+    modController.ReplaceCurrent
+End Sub
+
+Private Sub btnReplaceAll_Click()
+    modController.ReplaceAllMatching
+End Sub
+
+Private Sub btnRefresh_Click()
+    modController.RefreshScan
+End Sub
+
+Private Sub btnExport_Click()
+    modController.ExportReport
+End Sub
+
+Private Sub btnClose_Click()
+    Unload Me
+End Sub
+
+'------------------------------------------------------------------------------
+' List selection - tell the controller which error the user clicked (unless we
+' are updating the list ourselves).
+'------------------------------------------------------------------------------
+Private Sub lstErrors_Click()
+    If m_updating Then Exit Sub
+    modController.SelectError lstErrors.ListIndex
+End Sub
+
+'==============================================================================
+' PUBLIC DISPLAY METHODS  (called by modController)
+'==============================================================================
+
+'------------------------------------------------------------------------------
+' SetStatus - update the status bar and let the UI repaint.
+'------------------------------------------------------------------------------
+Public Sub SetStatus(ByVal text As String)
+    lblStatus.Caption = text
+    DoEvents
+End Sub
+
+'------------------------------------------------------------------------------
+' PopulateErrors - fill the results list from the error collection.
+'------------------------------------------------------------------------------
+Public Sub PopulateErrors(ByVal errs As Collection)
+    Dim data() As String
+    Dim i As Long
+    Dim spellErr As clsSpellError
+
+    m_updating = True
+    lstErrors.Clear
+
+    If Not errs Is Nothing Then
+        If errs.Count > 0 Then
+            ReDim data(0 To errs.Count - 1, 0 To LIST_COLUMNS - 1)
+            For i = 1 To errs.Count
+                Set spellErr = errs.Item(i)
+                data(i - 1, 0) = spellErr.OriginalWord
+                data(i - 1, 1) = spellErr.Suggestion
+                data(i - 1, 2) = spellErr.SheetName
+                data(i - 1, 3) = spellErr.ViewName
+                data(i - 1, 4) = spellErr.ObjectType
+                data(i - 1, 5) = spellErr.Status
+            Next i
+            lstErrors.List = data
+        End If
+    End If
+
+    m_updating = False
+End Sub
+
+'------------------------------------------------------------------------------
+' ShowError - display one error in the detail panel and sync the list highlight.
+'------------------------------------------------------------------------------
+Public Sub ShowError(ByVal spellErr As clsSpellError, ByVal index As Long, ByVal total As Long)
+    If spellErr Is Nothing Then
+        ClearDisplay
+        Exit Sub
+    End If
+
+    txtCurrentWord.Value = spellErr.OriginalWord
+    txtSuggestion.Value = spellErr.Suggestion
+    txtSheet.Value = spellErr.SheetName
+    txtView.Value = spellErr.ViewName
+    txtObjectType.Value = spellErr.ObjectType
+    txtStatus.Value = spellErr.Status
+    txtOriginalText.Value = spellErr.OriginalText
+    lblPosition.Caption = "Error " & index & " of " & total
+
+    ' Highlight the matching list row without re-entering lstErrors_Click.
+    If index >= 1 And index <= lstErrors.ListCount Then
+        m_updating = True
+        lstErrors.ListIndex = index - 1
+        m_updating = False
+    End If
+End Sub
+
+'------------------------------------------------------------------------------
+' ClearDisplay - blank the detail panel.
+'------------------------------------------------------------------------------
+Public Sub ClearDisplay()
+    txtCurrentWord.Value = vbNullString
+    txtSuggestion.Value = vbNullString
+    txtSheet.Value = vbNullString
+    txtView.Value = vbNullString
+    txtObjectType.Value = vbNullString
+    txtStatus.Value = vbNullString
+    txtOriginalText.Value = vbNullString
+    lblPosition.Caption = "Error 0 of 0"
+End Sub
+
+'------------------------------------------------------------------------------
+' SuggestionText (read-only) - the current replacement text the controller uses.
+'------------------------------------------------------------------------------
+Public Property Get SuggestionText() As String
+    SuggestionText = txtSuggestion.Value
+End Property
