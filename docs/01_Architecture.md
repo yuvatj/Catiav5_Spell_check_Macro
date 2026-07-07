@@ -132,9 +132,6 @@ Represents one extractable text item discovered in the drawing.
 | `RowIndex`        | `Long`      | For table cells only (else 0).                                     |
 | `ColumnIndex`     | `Long`      | For table cells only (else 0).                                     |
 
-`clsAnnotation` exposes a read-only `LocationDescription` property that formats a
-human-readable location string for the status display.
-
 ### `clsSpellError`
 Represents one misspelled word found inside a `clsAnnotation`.
 
@@ -186,19 +183,20 @@ module is written, but the names and intent are fixed here so integration is pre
 
 ```vba
 ' modMain
-Public Sub StartSpellChecker()                      ' macro entry point
+Public Sub CATMain()                                 ' entry point CATIA's Macros dialog runs
+Public Sub StartSpellChecker()                       ' called by CATMain; shows the form
 
-' modController  (session state lives here)
+' modController  (session state lives here; GetPendingErrors is Private - see below)
 Public Sub RunScan()
+Public Sub SelectError(ByVal index As Long)
 Public Sub GotoNextError()
 Public Sub GotoPreviousError()
+Public Sub ReframeCurrent()
 Public Sub IgnoreCurrent()
-Public Sub IgnoreAll()
+Public Sub AddCurrentToDictionary()
 Public Sub ReplaceCurrent()
-Public Sub ReplaceAllMatching()
-Public Sub RefreshView()
+Public Sub RefreshScan()
 Public Sub ExportReport()
-Public Property Get Errors() As Collection          ' Collection of clsSpellError
 
 ' modDrawingReader
 Public Function ReadAnnotations(ByVal drawingDoc As Object) As Collection   ' of clsAnnotation
@@ -208,17 +206,17 @@ Public Function ExtractCandidateWords(ByVal text As String) As Collection   ' of
 Public Function IsIgnorableToken(ByVal token As String) As Boolean
 
 ' modWordEngine
-Public Sub StartEngine()
+Public Function StartEngine() As Boolean
 Public Function IsCorrect(ByVal word As String) As Boolean
 Public Function Suggest(ByVal word As String) As String
 Public Sub StopEngine()
 
 ' modNavigation
-Public Sub NavigateTo(ByVal err As clsSpellError)
+Public Sub NavigateTo(ByVal spellErr As clsSpellError)
+Public Sub ReframeOn(ByVal spellErr As clsSpellError)   ' view-only zoom/pan, never edits
 
 ' modReplaceEngine
-Public Function ReplaceOne(ByVal err As clsSpellError, ByVal newWord As String) As Boolean
-Public Function ReplaceAll(ByVal errs As Collection, ByVal oldWord As String, ByVal newWord As String) As Long
+Public Function ReplaceOne(ByVal spellErr As clsSpellError, ByVal newWord As String) As Boolean
 
 ' modExcelExport
 Public Sub ExportToExcel(ByVal errs As Collection, ByVal drawingName As String)

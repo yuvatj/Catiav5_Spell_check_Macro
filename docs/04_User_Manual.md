@@ -13,16 +13,22 @@ A short guide to using the **CATIA Drawing Spell Checker**.
 
 ## 2. Launch
 
-**Tools → Macro → Macros…**, select **`StartSpellChecker`**, click **Run**.
-The window opens and stays on top while you keep working in CATIA.
+**Tools → Macro → Macros…** — the list shows the project's modules, not individual macros.
+Select **`modMain`**, click **Run**. The window opens and stays on top while you keep working
+in CATIA (there's no separate Close button - the window's own close box (X) works normally).
 
 ## 3. The window at a glance
 
-- **Buttons (top):** Scan Drawing, Refresh, Export Report, Close.
-- **Current Error panel:** the selected mistake — Current Word, Suggested Word, Object Type,
-  Sheet, View, Status, and the full Original Text it came from.
-- **Action buttons:** Previous, Next, Ignore, Ignore All, Replace, Replace All.
-- **Results list:** every mistake found — Word · Suggestion · Sheet · View · Object Type · Status.
+- **Buttons (top):** Scan Drawing, Refresh, Export Report.
+- **Current Error panel:** the selected mistake — Current Word, an editable Suggested Word, and
+  the full Original Text it came from with the misspelled word marked »like this« so it's easy
+  to spot (scroll the box if the text is long). Sheet, View, Status and Object Type aren't
+  repeated here - they're already visible as list columns.
+- **Action buttons:** Previous, Next, Ignore, Reframe, Replace, Add to Dictionary.
+- **Results list:** every mistake still awaiting a decision — Word · Suggestion · Sheet · View ·
+  Object Type · Status, with a frozen header row that always stays aligned with the columns
+  below it. Handled items (Ignored / Replaced / Added to Dictionary) drop out of this list
+  immediately, and the *"Error X of Y"* count shrinks to match.
 - **Status bar (bottom):** progress and result messages.
 
 ## 4. Scan
@@ -34,21 +40,25 @@ and finally e.g. *Completed - 15 error(s) found*. The list fills with the mistak
 
 - Click a row, or use **Next ▶ / ◀ Previous**, to load a mistake into the Current Error panel.
 - The tool tries to **activate the correct sheet/view and highlight the annotation** in CATIA
-  so you can see exactly where it is. If an item cannot be highlighted, use the Sheet / View /
-  Object Type fields to locate it.
+  so you can see exactly where it is. If it's not visible in the current view (scrolled or
+  zoomed elsewhere), click **Reframe** to zoom/pan straight to it - this works even for
+  Dimensions, which Replace can't write to automatically, so it's a fast way to locate one to
+  edit by hand.
 
 ## 6. Fix or skip
 
 | Button         | What it does                                                                 |
 |----------------|------------------------------------------------------------------------------|
-| **Ignore**     | Marks the selected mistake as *Ignored* (no change to the drawing).          |
-| **Ignore All** | Marks every occurrence of that same word as *Ignored*.                       |
-| **Replace**    | Replaces the word in **this annotation** with the **Suggested Word** — *after you confirm*. |
-| **Replace All**| Replaces that word in **every annotation in the drawing** — *after you confirm*. |
+| **Ignore**     | Marks the selected mistake as *Ignored* and removes it from the list (no change to the drawing). |
+| **Reframe**    | Zooms/pans the CATIA view to the selected item's location. View-only - never changes the drawing. |
+| **Replace**    | Replaces the word in **this annotation** with the **Suggested Word**, then removes it from the list — *after you confirm*. |
+| **Add to Dictionary** | Accepts the word as correct company/technical vocabulary — saved to `CompanyDictionary.txt` so it's never flagged again. Every other pending occurrence of it in this scan is cleared and removed from the list too — *after you confirm*. |
 
 You can **edit the Suggested Word** field before replacing if you prefer a different
 correction. Replacement uses **whole-word matching**, so correcting *the* never touches
-*theory*.
+*theory*. There is no drawing-wide "replace every occurrence" — each flagged word is
+reviewed and decided on its own, since the same word can be a genuine typo in one
+annotation and a valid unit/term in another.
 
 > Dimension text is shown and reported but is **not** auto-replaced (edit those manually in
 > CATIA); drawing texts and table cells are replaced normally.
@@ -62,7 +72,9 @@ accepted terms to `CompanyDictionary.txt`.
 
 Click **Export Report**. Excel opens with a formatted worksheet (Date, Drawing Name, Sheet,
 View, Object Type, Original Word, Suggested Word, Original Text, Status). Save it from Excel
-wherever you like.
+wherever you like. This includes **every** mistake found this scan - Pending, Ignored, and
+Replaced - not just the ones still showing in the on-screen list, so it's a complete record of
+the session even after you've worked through it.
 
 ---
 

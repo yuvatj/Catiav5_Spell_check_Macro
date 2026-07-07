@@ -24,6 +24,10 @@ Private m_updating As Boolean
 ' Number of columns shown in the results list.
 Private Const LIST_COLUMNS As Long = 6
 
+' Shared by lstErrors AND lstErrorsHeader so their columns can never drift apart -
+' this single string is the only place column widths are defined.
+Private Const LIST_COLUMN_WIDTHS As String = "70;70;75;75;85;55"   ' Word;Suggestion;Sheet;View;Type;Status
+
 '==============================================================================
 ' FORM LIFECYCLE
 '==============================================================================
@@ -36,16 +40,20 @@ Private Sub UserForm_Initialize()
     Me.Caption = modConfig.APP_TITLE & "   v" & modConfig.APP_VERSION
 
     lstErrors.ColumnCount = LIST_COLUMNS
-    lstErrors.ColumnWidths = "70;70;75;75;85;55"   ' Word;Suggestion;Sheet;View;Type;Status
+    lstErrors.ColumnWidths = LIST_COLUMN_WIDTHS
+    lstErrors.BorderStyle = 1        ' fmBorderStyleSingle
+    lstErrors.SpecialEffect = 2      ' fmSpecialEffectSunken - soft inset edge,
+                                      ' not the harsh flat black rule it had before
 
-    ' The four detail fields are display-only; the suggestion stays editable so
-    ' the user can adjust the proposed correction before replacing.
+    SetupHeaderRow
+
+    ' The detail fields are display-only; the suggestion stays editable so the
+    ' user can adjust the proposed correction before replacing. Sheet/View/Status
+    ' are shown as list columns already, so they aren't duplicated here.
     txtCurrentWord.Locked = True
-    txtSheet.Locked = True
-    txtView.Locked = True
-    txtObjectType.Locked = True
-    txtStatus.Locked = True
     txtOriginalText.Locked = True
+    txtOriginalText.ScrollBars = 2   ' fmScrollBarsVertical - full text is always
+                                      ' reachable, never silently cut off
 
     modController.BindForm Me
     ClearDisplay
@@ -58,6 +66,41 @@ End Sub
 '------------------------------------------------------------------------------
 Private Sub UserForm_QueryClose(Cancel As Integer, CloseMode As Integer)
     modController.Cleanup
+End Sub
+
+'------------------------------------------------------------------------------
+' SetupHeaderRow - configures lstErrorsHeader as a frozen, single-row header for
+' lstErrors. It shares LIST_COLUMN_WIDTHS with the data list so the columns are
+' guaranteed to line up (previously a separate hand-positioned label drifted out
+' of alignment with the list's real column widths). One row, no scrollbar, so it
+' never moves - a real frozen header using only native MSForms controls.
+'------------------------------------------------------------------------------
+Private Sub SetupHeaderRow()
+    Dim headerData(0 To 0, 0 To LIST_COLUMNS - 1) As String
+
+    headerData(0, 0) = "Word"
+    headerData(0, 1) = "Suggestion"
+    headerData(0, 2) = "Sheet"
+    headerData(0, 3) = "View"
+    headerData(0, 4) = "Object Type"
+    headerData(0, 5) = "Status"
+
+    lstErrorsHeader.ColumnCount = LIST_COLUMNS
+    lstErrorsHeader.ColumnWidths = LIST_COLUMN_WIDTHS
+    lstErrorsHeader.List = headerData
+    lstErrorsHeader.BorderStyle = 1  ' fmBorderStyleSingle
+    lstErrorsHeader.SpecialEffect = 0 ' fmSpecialEffectFlat - a flat header bar
+                                       ' sitting directly on top of the sunken
+                                       ' data list below, not a second inset box
+    lstErrorsHeader.BackColor = RGB(230, 230, 230)   ' light gray - reads as a header
+End Sub
+
+'------------------------------------------------------------------------------
+' lstErrorsHeader_Click - the header row must never appear "selected", so any
+' click on it is immediately cleared.
+'------------------------------------------------------------------------------
+Private Sub lstErrorsHeader_Click()
+    lstErrorsHeader.ListIndex = -1
 End Sub
 
 '==============================================================================
@@ -81,16 +124,16 @@ Private Sub btnIgnore_Click()
     modController.IgnoreCurrent
 End Sub
 
-Private Sub btnIgnoreAll_Click()
-    modController.IgnoreAll
+Private Sub btnAddToDictionary_Click()
+    modController.AddCurrentToDictionary
 End Sub
 
 Private Sub btnReplace_Click()
     modController.ReplaceCurrent
 End Sub
 
-Private Sub btnReplaceAll_Click()
-    modController.ReplaceAllMatching
+Private Sub btnReframe_Click()
+    modController.ReframeCurrent
 End Sub
 
 Private Sub btnRefresh_Click()
@@ -99,10 +142,6 @@ End Sub
 
 Private Sub btnExport_Click()
     modController.ExportReport
-End Sub
-
-Private Sub btnClose_Click()
-    Unload Me
 End Sub
 
 '------------------------------------------------------------------------------
@@ -167,11 +206,7 @@ Public Sub ShowError(ByVal spellErr As clsSpellError, ByVal index As Long, ByVal
 
     txtCurrentWord.Value = spellErr.OriginalWord
     txtSuggestion.Value = spellErr.Suggestion
-    txtSheet.Value = spellErr.SheetName
-    txtView.Value = spellErr.ViewName
-    txtObjectType.Value = spellErr.ObjectType
-    txtStatus.Value = spellErr.Status
-    txtOriginalText.Value = spellErr.OriginalText
+    txtOriginalText.Value = MarkWord(spellErr.OriginalText, spellErr.OriginalWord)
     lblPosition.Caption = "Error " & index & " of " & total
 
     ' Highlight the matching list row without re-entering lstErrors_Click.
@@ -188,10 +223,6 @@ End Sub
 Public Sub ClearDisplay()
     txtCurrentWord.Value = vbNullString
     txtSuggestion.Value = vbNullString
-    txtSheet.Value = vbNullString
-    txtView.Value = vbNullString
-    txtObjectType.Value = vbNullString
-    txtStatus.Value = vbNullString
     txtOriginalText.Value = vbNullString
     lblPosition.Caption = "Error 0 of 0"
 End Sub
@@ -202,3 +233,27 @@ End Sub
 Public Property Get SuggestionText() As String
     SuggestionText = txtSuggestion.Value
 End Property
+
+'------------------------------------------------------------------------------
+' MarkWord - wraps every whole-word occurrence of the misspelled word inside the
+' sentence with guillemet markers (»word«) so the eye lands on it instantly. A
+' plain TextBox can only be one colour, so this text marker - not colour - is how
+' the word is made to stand out in the Original Text box. Display-only: the
+' marked string is never written back to CATIA (Replace uses spellErr, not this).
+' Whole-word matching via modUtilities so "the" is never marked inside "theory".
+'------------------------------------------------------------------------------
+Private Function MarkWord(ByVal sentence As String, ByVal word As String) As String
+    Dim markOpen  As String
+    Dim markClose As String
+
+    If LenB(sentence) = 0 Or LenB(word) = 0 Then
+        MarkWord = sentence
+        Exit Function
+    End If
+
+    markOpen = ChrW(&HBB)    ' »  (built with ChrW so the source stays plain ASCII)
+    markClose = ChrW(&HAB)   ' «
+
+    MarkWord = modUtilities.ReplaceWholeWord(sentence, word, _
+                   markOpen & word & markClose, modConfig.CaseSensitive)
+End Function

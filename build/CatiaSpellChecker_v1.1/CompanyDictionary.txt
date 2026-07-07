@@ -1,0 +1,17 @@
+# Company Dictionary — one accepted term per line.
+# Lines beginning with '#' are comments and are ignored by the loader.
+# These words are treated as CORRECTLY spelled and will not be flagged.
+# Add your company-, project-, and standard-specific terminology below.
+#
+# --- Examples (replace with your own) ---
+Aschaffenburg
+CATIA
+chamfer
+countersink
+deburr
+fillet
+GD&T
+knurled
+spotface
+tolerancing
+weldment

@@ -12,10 +12,6 @@ Private m_errors       As Collection
 Private m_currentIndex As Long
 Private m_drawingName  As String
 
-Public Property Get Errors() As Collection
-    Set Errors = m_errors
-End Property
-
 Public Sub BindForm(ByVal frm As Object)
     modFormDisplay.BindForm frm
 End Sub
@@ -32,6 +28,7 @@ End Sub
 Public Sub RunScan()
     Dim doc         As Object
     Dim annotations As Collection
+    Dim pending     As Collection
 
     On Error GoTo Failed
 
@@ -48,7 +45,7 @@ Public Sub RunScan()
     If annotations.Count = 0 Then
         modFormDisplay.PopulateErrors m_errors
         modFormDisplay.ClearDisplay
-        modFormDisplay.SetStatus "Completed - no readable annotations were found."
+        modFormDisplay.SetStatus modConfig.MSG_NO_ANNOTATIONS
         Exit Sub
     End If
 
@@ -63,12 +60,13 @@ Public Sub RunScan()
     CheckAllAnnotations annotations
     modWordEngine.StopEngine
 
-    modFormDisplay.PopulateErrors m_errors
-    If m_errors.Count = 0 Then
+    Set pending = GetPendingErrors()
+    modFormDisplay.PopulateErrors pending
+    If pending.Count = 0 Then
         modFormDisplay.ClearDisplay
         modFormDisplay.SetStatus modConfig.MSG_NO_ERRORS
     Else
-        modFormDisplay.SetStatus modUtilities.FormatCount(modConfig.MSG_ERRORS_FOUND, m_errors.Count)
+        modFormDisplay.SetStatus modUtilities.FormatCount(modConfig.MSG_ERRORS_FOUND, pending.Count)
         SelectError 0
     End If
     Exit Sub
@@ -120,20 +118,21 @@ End Sub
 '==============================================================================
 
 Public Sub SelectError(ByVal index As Long)
+    Dim pending  As Collection
     Dim spellErr As clsSpellError
 
-    If m_errors Is Nothing Then Exit Sub
-    If m_errors.Count = 0 Then
+    Set pending = GetPendingErrors()
+    If pending.Count = 0 Then
         modFormDisplay.ClearDisplay
         Exit Sub
     End If
 
     If index < 0 Then index = 0
-    If index > m_errors.Count - 1 Then index = m_errors.Count - 1
+    If index > pending.Count - 1 Then index = pending.Count - 1
     m_currentIndex = index
 
-    Set spellErr = m_errors.Item(m_currentIndex + 1)
-    modFormDisplay.ShowError spellErr, m_currentIndex + 1, m_errors.Count
+    Set spellErr = pending.Item(m_currentIndex + 1)
+    modFormDisplay.ShowError spellErr, m_currentIndex + 1, pending.Count
     modNavigation.NavigateTo spellErr
 End Sub
 
@@ -147,6 +146,12 @@ Public Sub GotoPreviousError()
     SelectError m_currentIndex - 1
 End Sub
 
+Public Sub ReframeCurrent()
+    Dim spellErr As clsSpellError
+    If Not TryCurrent(spellErr) Then Exit Sub
+    modNavigation.ReframeOn spellErr
+End Sub
+
 '==============================================================================
 ' IGNORE
 '==============================================================================
@@ -155,33 +160,47 @@ Public Sub IgnoreCurrent()
     Dim spellErr As clsSpellError
     If Not TryCurrent(spellErr) Then Exit Sub
     spellErr.Status = modConfig.STATUS_IGNORED
-    modFormDisplay.PopulateErrors m_errors
+    modFormDisplay.PopulateErrors GetPendingErrors()
     modFormDisplay.SetStatus "Ignored '" & spellErr.OriginalWord & "'."
     SelectError m_currentIndex
 End Sub
 
-Public Sub IgnoreAll()
+'==============================================================================
+' COMPANY DICTIONARY
+'==============================================================================
+
+Public Sub AddCurrentToDictionary()
     Dim spellErr  As clsSpellError
-    Dim target    As String
+    Dim word      As String
     Dim i         As Long
     Dim candidate As clsSpellError
     Dim count     As Long
 
     If Not TryCurrent(spellErr) Then Exit Sub
-    target = spellErr.OriginalWord
+    word = spellErr.OriginalWord
 
+    If Not modErrorHandler.Confirm("Add '" & word & "' to the company dictionary?" & vbCrLf & _
+            "It will no longer be flagged in this or future scans.") Then Exit Sub
+
+    If Not modConfig.AddWordToDictionary(word) Then
+        modErrorHandler.ShowInfo "Could not update the company dictionary file." & vbCrLf & _
+                                 "Check that its folder exists and is writable."
+        Exit Sub
+    End If
+
+    ' Clear every other pending occurrence of this word already in the results list.
     For i = 1 To m_errors.Count
         Set candidate = m_errors.Item(i)
         If candidate.Status = modConfig.STATUS_PENDING Then
-            If modUtilities.WordsEqual(candidate.OriginalWord, target, modConfig.CaseSensitive) Then
+            If modUtilities.WordsEqual(candidate.OriginalWord, word, modConfig.CaseSensitive) Then
                 candidate.Status = modConfig.STATUS_IGNORED
                 count = count + 1
             End If
         End If
     Next i
 
-    modFormDisplay.PopulateErrors m_errors
-    modFormDisplay.SetStatus "Ignored all " & count & " occurrence(s) of '" & target & "'."
+    modFormDisplay.PopulateErrors GetPendingErrors()
+    modFormDisplay.SetStatus "Added '" & word & "' to the company dictionary (" & count & " occurrence(s) cleared)."
     SelectError m_currentIndex
 End Sub
 
@@ -204,36 +223,13 @@ Public Sub ReplaceCurrent()
             "' with '" & newWord & "' in this annotation?") Then Exit Sub
 
     If modReplaceEngine.ReplaceOne(spellErr, newWord) Then
-        modFormDisplay.PopulateErrors m_errors
+        modFormDisplay.PopulateErrors GetPendingErrors()
         modFormDisplay.SetStatus "Replaced '" & spellErr.OriginalWord & "' with '" & newWord & "'."
         SelectError m_currentIndex
     Else
         modErrorHandler.ShowInfo "This object type cannot be changed automatically." & vbCrLf & _
                                  "Please edit it manually in CATIA."
     End If
-End Sub
-
-Public Sub ReplaceAllMatching()
-    Dim spellErr As clsSpellError
-    Dim newWord  As String
-    Dim oldWord  As String
-    Dim count    As Long
-
-    If Not TryCurrent(spellErr) Then Exit Sub
-    newWord = Trim$(modFormDisplay.SuggestionText())
-    If LenB(newWord) = 0 Then
-        modErrorHandler.ShowInfo "Please enter or choose a replacement word first."
-        Exit Sub
-    End If
-    oldWord = spellErr.OriginalWord
-
-    If Not modErrorHandler.Confirm("Replace EVERY occurrence of '" & oldWord & _
-            "' with '" & newWord & "' in the whole drawing?") Then Exit Sub
-
-    count = modReplaceEngine.ReplaceAll(m_errors, oldWord, newWord)
-    modFormDisplay.PopulateErrors m_errors
-    modFormDisplay.SetStatus "Replaced " & count & " occurrence(s) of '" & oldWord & "'."
-    SelectError m_currentIndex
 End Sub
 
 '==============================================================================
@@ -291,9 +287,36 @@ Private Function SafeDocName(ByVal doc As Object) As String
 End Function
 
 Private Function TryCurrent(ByRef spellErr As clsSpellError) As Boolean
-    If m_errors Is Nothing Then Exit Function
-    If m_errors.Count = 0 Then Exit Function
-    If m_currentIndex < 0 Or m_currentIndex > m_errors.Count - 1 Then Exit Function
-    Set spellErr = m_errors.Item(m_currentIndex + 1)
+    Dim pending As Collection
+    Set pending = GetPendingErrors()
+    If pending.Count = 0 Then Exit Function
+    If m_currentIndex < 0 Or m_currentIndex > pending.Count - 1 Then Exit Function
+    Set spellErr = pending.Item(m_currentIndex + 1)
     TryCurrent = True
+End Function
+
+'------------------------------------------------------------------------------
+' Function : GetPendingErrors
+' Purpose  : The subset of m_errors still awaiting a decision. This - not
+'            m_errors - is what the list, the "Error X of Y" counter, and
+'            navigation operate on, so a resolved item (Ignored/Replaced)
+'            disappears from view and the count drops immediately. m_errors
+'            itself keeps every item (all statuses) so the Excel export can
+'            still report the full session history.
+' Returns  : A new Collection (never Nothing) of clsSpellError with
+'            Status = STATUS_PENDING.
+'------------------------------------------------------------------------------
+Private Function GetPendingErrors() As Collection
+    Dim result As New Collection
+    Dim i      As Long
+
+    If Not m_errors Is Nothing Then
+        For i = 1 To m_errors.Count
+            If m_errors.Item(i).Status = modConfig.STATUS_PENDING Then
+                result.Add m_errors.Item(i)
+            End If
+        Next i
+    End If
+
+    Set GetPendingErrors = result
 End Function

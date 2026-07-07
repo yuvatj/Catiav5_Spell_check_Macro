@@ -54,3 +54,33 @@ Public Sub NavigateTo(ByVal spellErr As clsSpellError)
         If Not ann.CatiaObject Is Nothing Then selection.Add ann.CatiaObject
     End If
 End Sub
+
+'------------------------------------------------------------------------------
+' Sub      : ReframeOn
+' Purpose  : Zooms/pans the active viewer so the error's annotation is actually
+'            visible on screen. NavigateTo only activates the sheet/view and
+'            highlights the object - if the object sits outside the current
+'            zoom/pan, the user still can't see it without this. View-only: no
+'            drawing content is ever touched, so this is safe to call freely
+'            (including on Dimensions, which Replace cannot write to - Reframe
+'            still helps the user find one to edit by hand).
+'------------------------------------------------------------------------------
+Public Sub ReframeOn(ByVal spellErr As clsSpellError)
+    Dim ann    As clsAnnotation
+    Dim win    As Object
+    Dim viewer As Object
+
+    On Error Resume Next
+
+    If spellErr Is Nothing Then Exit Sub
+    Set ann = spellErr.Annotation
+    If ann Is Nothing Then Exit Sub
+    If ann.CatiaObject Is Nothing Then Exit Sub
+
+    Set win = CATIA.ActiveWindow
+    If win Is Nothing Then Exit Sub
+    Set viewer = win.ActiveViewer
+    If viewer Is Nothing Then Exit Sub
+
+    viewer.ReframeOn ann.CatiaObject
+End Sub

@@ -10,20 +10,20 @@ to change things.
 
 | Module / class       | Key public surface                                              |
 |----------------------|------------------------------------------------------------------|
-| `modConfig`          | constants + `LanguageId`/`CaseSensitive`/`DictionaryPath` props, `CompareMode`, `SpecialSymbolChars`, `ExtraWordLetters`, `IsIgnoredExactWord`, `ResolveDictionaryPath`, `ReloadCompanyDictionary` |
-| `clsAnnotation`      | data fields + `LocationDescription`                              |
+| `modConfig`          | constants + `LanguageId`/`CaseSensitive`/`DictionaryPath` props, `CompareMode`, `SpecialSymbolChars`, `ExtraWordLetters`, `IsIgnoredExactWord`, `ResolveDictionaryPath`, `ReloadCompanyDictionary`, `AddWordToDictionary` |
+| `clsAnnotation`      | data fields only (plain data holder)                             |
 | `clsSpellError`      | `OriginalWord/Suggestion/Status/Annotation` + pass-through props |
 | `modUtilities`       | `ReleaseObject`, `IsLetterChar/IsDigitChar`, `ContainsDigit/ContainsAnyChar`, `WordsEqual`, `ReplaceWholeWord`, `FormatCount`, `NowTimestamp` |
 | `modErrorHandler`    | `HandleError`, `ShowInfo`, `Confirm`, `Log`                      |
 | `modTokenizer`       | `ExtractCandidateWords`, `IsIgnorableToken`                      |
-| `modWordEngine`      | `StartEngine`, `IsReady`, `IsCorrect`, `Suggest`, `StopEngine`   |
+| `modWordEngine`      | `StartEngine`, `IsCorrect`, `Suggest`, `StopEngine`              |
 | `modDrawingReader`   | `ReadAnnotations`                                                |
-| `modNavigation`      | `NavigateTo`                                                     |
-| `modReplaceEngine`   | `ReplaceOne`, `ReplaceAll`                                       |
+| `modNavigation`      | `NavigateTo`, `ReframeOn` (view-only zoom/pan)                    |
+| `modReplaceEngine`   | `ReplaceOne`                                                     |
 | `modExcelExport`     | `ExportToExcel`                                                  |
-| `modController`      | `BindForm`, `RunScan`, navigation/ignore/replace/refresh/export, `Cleanup`, `Errors` |
+| `modController`      | `RunScan`, `SelectError`, navigation/reframe/ignore/replace/add-to-dictionary/refresh/export, `BindForm`, `Cleanup` (session state; `GetPendingErrors` is Private) |
 | `frmSpellChecker`    | view: forwards events, `SetStatus/PopulateErrors/ShowError/ClearDisplay/SuggestionText` |
-| `modMain`            | `StartSpellChecker`                                              |
+| `modMain`            | `CATMain` (entry point CATIA runs), `StartSpellChecker`           |
 
 ---
 
@@ -72,7 +72,26 @@ then applies, in order: min length → contains digit → contains special symbo
 `modUtilities.ReplaceWholeWord` only replaces standalone occurrences (boundaries checked with
 `IsWordChar`), so fixing `the` never corrupts `theory`. `modReplaceEngine.WriteBackText`
 dispatches by `ObjectType`: `DrawingText.Text =` and `DrawingTable.SetCellString`; dimensions
-return `False` (manual edit). `ReplaceOne` = within one annotation; `ReplaceAll` = across all.
+return `False` (manual edit). `ReplaceOne` acts within one annotation only - there is no
+drawing-wide bulk replace, so each flagged occurrence is confirmed individually.
+
+## Pending vs. full history (`GetPendingErrors`)
+
+`modController` keeps two views over the same session:
+
+- `m_errors` — every `clsSpellError` found this scan, any status (Pending/Ignored/Replaced).
+  Never filtered; this is what `ExportReport` passes to `modExcelExport`, so the Excel report
+  is always a complete record of the session.
+- `GetPendingErrors()` (Private) — rebuilds a fresh `Collection` of just the `STATUS_PENDING`
+  items from `m_errors`, every time it's called. `SelectError`, `TryCurrent`, and every
+  `PopulateErrors` call in `RunScan`/`IgnoreCurrent`/`AddCurrentToDictionary`/`ReplaceCurrent`
+  use this, not `m_errors` - that's why a resolved item disappears from the on-screen list and
+  the *"Error X of Y"* count drops immediately, without touching what gets exported.
+
+It's rebuilt several times per single user action (once each in `TryCurrent`, `PopulateErrors`,
+`SelectError`) - a deliberate simplicity-over-micro-optimisation choice; at realistic
+per-drawing error counts this costs microseconds, so passing one collection through by
+parameter isn't worth the extra complexity.
 
 ## COM lifecycle & orphan-process checklist
 
@@ -108,8 +127,13 @@ late-bound enum values redefined as named local constants; parameters named `spe
 2. A `CATPart` active → Scan → "not a CATDrawing" message.
 3. A drawing with known typos → Scan → mistakes listed; correct words and `M8`/`Ø20`/`12mm`
    ignored.
-4. Select an error → correct sheet/view activates, annotation highlights.
-5. Replace (confirm) → drawing text updates; status → *Replaced*.
-6. Replace All → all matching occurrences update.
-7. Export Report → formatted Excel sheet opens.
-8. Close the form mid-scan → no `WINWORD.EXE` left in Task Manager.
+4. Select an error → correct sheet/view activates, annotation highlights. If it's not visible,
+   Reframe → view zooms/pans to it (works for Dimensions too, even though they can't be
+   auto-replaced).
+5. Replace (confirm) → drawing text updates; the item disappears from the list; count drops.
+6. Add to Dictionary (confirm) → word is appended to `CompanyDictionary.txt`; every pending
+   occurrence of it disappears from the list in one go.
+7. Export Report → formatted Excel sheet opens, and still lists every item from this scan
+   (Pending/Ignored/Replaced), even ones no longer visible in the on-screen list.
+8. Close the form mid-scan (via the window's own close box - there is no separate Close
+   button) → no `WINWORD.EXE` left in Task Manager.

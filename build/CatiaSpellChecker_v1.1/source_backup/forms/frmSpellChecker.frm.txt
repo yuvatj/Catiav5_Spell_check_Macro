@@ -1,0 +1,259 @@
+'==============================================================================
+' UserForm  : frmSpellChecker  -  CODE-BEHIND
+' Project    : CATIA Drawing Spell Checker (POC)
+' Layer      : Presentation (view)
+'
+' HOW TO USE THIS FILE
+'   1. Build the form's controls first, following docs/07_FormDesign.md
+'      (insert a UserForm, rename it to exactly  frmSpellChecker , add the
+'       controls with the exact names listed there).
+'   2. Open the form's code window (F7) and paste EVERYTHING below the line
+'      "  Option Explicit  " (keep a single Option Explicit at the top).
+'
+' RESPONSIBILITY
+'   This is a thin view. It only:
+'     * forwards button / list events to modController, and
+'     * exposes public methods the controller calls to update the display.
+'   It contains no spell-checking, CATIA or Excel logic.
+'==============================================================================
+Option Explicit
+
+' Guards against the ShowError->ListIndex assignment re-triggering lstErrors_Click.
+Private m_updating As Boolean
+
+' Number of columns shown in the results list.
+Private Const LIST_COLUMNS As Long = 6
+
+' Shared by lstErrors AND lstErrorsHeader so their columns can never drift apart -
+' this single string is the only place column widths are defined.
+Private Const LIST_COLUMN_WIDTHS As String = "70;70;75;75;85;55"   ' Word;Suggestion;Sheet;View;Type;Status
+
+'==============================================================================
+' FORM LIFECYCLE
+'==============================================================================
+
+'------------------------------------------------------------------------------
+' UserForm_Initialize - configure the list, register with the controller, and
+' show the ready state.
+'------------------------------------------------------------------------------
+Private Sub UserForm_Initialize()
+    Me.Caption = modConfig.APP_TITLE & "   v" & modConfig.APP_VERSION
+
+    lstErrors.ColumnCount = LIST_COLUMNS
+    lstErrors.ColumnWidths = LIST_COLUMN_WIDTHS
+    lstErrors.BorderStyle = 1        ' fmBorderStyleSingle
+    lstErrors.SpecialEffect = 2      ' fmSpecialEffectSunken - soft inset edge,
+                                      ' not the harsh flat black rule it had before
+
+    SetupHeaderRow
+
+    ' The detail fields are display-only; the suggestion stays editable so the
+    ' user can adjust the proposed correction before replacing. Sheet/View/Status
+    ' are shown as list columns already, so they aren't duplicated here.
+    txtCurrentWord.Locked = True
+    txtOriginalText.Locked = True
+    txtOriginalText.ScrollBars = 2   ' fmScrollBarsVertical - full text is always
+                                      ' reachable, never silently cut off
+
+    modController.BindForm Me
+    ClearDisplay
+    SetStatus modConfig.MSG_READY
+End Sub
+
+'------------------------------------------------------------------------------
+' UserForm_QueryClose - ensure the Word engine is released if the user closes
+' the window mid-session.
+'------------------------------------------------------------------------------
+Private Sub UserForm_QueryClose(Cancel As Integer, CloseMode As Integer)
+    modController.Cleanup
+End Sub
+
+'------------------------------------------------------------------------------
+' SetupHeaderRow - configures lstErrorsHeader as a frozen, single-row header for
+' lstErrors. It shares LIST_COLUMN_WIDTHS with the data list so the columns are
+' guaranteed to line up (previously a separate hand-positioned label drifted out
+' of alignment with the list's real column widths). One row, no scrollbar, so it
+' never moves - a real frozen header using only native MSForms controls.
+'------------------------------------------------------------------------------
+Private Sub SetupHeaderRow()
+    Dim headerData(0 To 0, 0 To LIST_COLUMNS - 1) As String
+
+    headerData(0, 0) = "Word"
+    headerData(0, 1) = "Suggestion"
+    headerData(0, 2) = "Sheet"
+    headerData(0, 3) = "View"
+    headerData(0, 4) = "Object Type"
+    headerData(0, 5) = "Status"
+
+    lstErrorsHeader.ColumnCount = LIST_COLUMNS
+    lstErrorsHeader.ColumnWidths = LIST_COLUMN_WIDTHS
+    lstErrorsHeader.List = headerData
+    lstErrorsHeader.BorderStyle = 1  ' fmBorderStyleSingle
+    lstErrorsHeader.SpecialEffect = 0 ' fmSpecialEffectFlat - a flat header bar
+                                       ' sitting directly on top of the sunken
+                                       ' data list below, not a second inset box
+    lstErrorsHeader.BackColor = RGB(230, 230, 230)   ' light gray - reads as a header
+End Sub
+
+'------------------------------------------------------------------------------
+' lstErrorsHeader_Click - the header row must never appear "selected", so any
+' click on it is immediately cleared.
+'------------------------------------------------------------------------------
+Private Sub lstErrorsHeader_Click()
+    lstErrorsHeader.ListIndex = -1
+End Sub
+
+'==============================================================================
+' BUTTON EVENTS  (each simply delegates to the controller)
+'==============================================================================
+
+Private Sub btnScan_Click()
+    modController.BindForm Me   ' re-bind in case VBA env was reset
+    modController.RunScan
+End Sub
+
+Private Sub btnNext_Click()
+    modController.GotoNextError
+End Sub
+
+Private Sub btnPrev_Click()
+    modController.GotoPreviousError
+End Sub
+
+Private Sub btnIgnore_Click()
+    modController.IgnoreCurrent
+End Sub
+
+Private Sub btnAddToDictionary_Click()
+    modController.AddCurrentToDictionary
+End Sub
+
+Private Sub btnReplace_Click()
+    modController.ReplaceCurrent
+End Sub
+
+Private Sub btnReframe_Click()
+    modController.ReframeCurrent
+End Sub
+
+Private Sub btnRefresh_Click()
+    modController.RefreshScan
+End Sub
+
+Private Sub btnExport_Click()
+    modController.ExportReport
+End Sub
+
+'------------------------------------------------------------------------------
+' List selection - tell the controller which error the user clicked (unless we
+' are updating the list ourselves).
+'------------------------------------------------------------------------------
+Private Sub lstErrors_Click()
+    If m_updating Then Exit Sub
+    modController.SelectError lstErrors.ListIndex
+End Sub
+
+'==============================================================================
+' PUBLIC DISPLAY METHODS  (called by modController)
+'==============================================================================
+
+'------------------------------------------------------------------------------
+' SetStatus - update the status bar and let the UI repaint.
+'------------------------------------------------------------------------------
+Public Sub SetStatus(ByVal text As String)
+    lblStatus.Caption = text
+    DoEvents
+End Sub
+
+'------------------------------------------------------------------------------
+' PopulateErrors - fill the results list from the error collection.
+'------------------------------------------------------------------------------
+Public Sub PopulateErrors(ByVal errs As Collection)
+    Dim data() As String
+    Dim i As Long
+    Dim spellErr As clsSpellError
+
+    m_updating = True
+    lstErrors.Clear
+
+    If Not errs Is Nothing Then
+        If errs.Count > 0 Then
+            ReDim data(0 To errs.Count - 1, 0 To LIST_COLUMNS - 1)
+            For i = 1 To errs.Count
+                Set spellErr = errs.Item(i)
+                data(i - 1, 0) = spellErr.OriginalWord
+                data(i - 1, 1) = spellErr.Suggestion
+                data(i - 1, 2) = spellErr.SheetName
+                data(i - 1, 3) = spellErr.ViewName
+                data(i - 1, 4) = spellErr.ObjectType
+                data(i - 1, 5) = spellErr.Status
+            Next i
+            lstErrors.List = data
+        End If
+    End If
+
+    m_updating = False
+End Sub
+
+'------------------------------------------------------------------------------
+' ShowError - display one error in the detail panel and sync the list highlight.
+'------------------------------------------------------------------------------
+Public Sub ShowError(ByVal spellErr As clsSpellError, ByVal index As Long, ByVal total As Long)
+    If spellErr Is Nothing Then
+        ClearDisplay
+        Exit Sub
+    End If
+
+    txtCurrentWord.Value = spellErr.OriginalWord
+    txtSuggestion.Value = spellErr.Suggestion
+    txtOriginalText.Value = MarkWord(spellErr.OriginalText, spellErr.OriginalWord)
+    lblPosition.Caption = "Error " & index & " of " & total
+
+    ' Highlight the matching list row without re-entering lstErrors_Click.
+    If index >= 1 And index <= lstErrors.ListCount Then
+        m_updating = True
+        lstErrors.ListIndex = index - 1
+        m_updating = False
+    End If
+End Sub
+
+'------------------------------------------------------------------------------
+' ClearDisplay - blank the detail panel.
+'------------------------------------------------------------------------------
+Public Sub ClearDisplay()
+    txtCurrentWord.Value = vbNullString
+    txtSuggestion.Value = vbNullString
+    txtOriginalText.Value = vbNullString
+    lblPosition.Caption = "Error 0 of 0"
+End Sub
+
+'------------------------------------------------------------------------------
+' SuggestionText (read-only) - the current replacement text the controller uses.
+'------------------------------------------------------------------------------
+Public Property Get SuggestionText() As String
+    SuggestionText = txtSuggestion.Value
+End Property
+
+'------------------------------------------------------------------------------
+' MarkWord - wraps every whole-word occurrence of the misspelled word inside the
+' sentence with guillemet markers (»word«) so the eye lands on it instantly. A
+' plain TextBox can only be one colour, so this text marker - not colour - is how
+' the word is made to stand out in the Original Text box. Display-only: the
+' marked string is never written back to CATIA (Replace uses spellErr, not this).
+' Whole-word matching via modUtilities so "the" is never marked inside "theory".
+'------------------------------------------------------------------------------
+Private Function MarkWord(ByVal sentence As String, ByVal word As String) As String
+    Dim markOpen  As String
+    Dim markClose As String
+
+    If LenB(sentence) = 0 Or LenB(word) = 0 Then
+        MarkWord = sentence
+        Exit Function
+    End If
+
+    markOpen = ChrW(&HBB)    ' »  (built with ChrW so the source stays plain ASCII)
+    markClose = ChrW(&HAB)   ' «
+
+    MarkWord = modUtilities.ReplaceWholeWord(sentence, word, _
+                   markOpen & word & markClose, modConfig.CaseSensitive)
+End Function

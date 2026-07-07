@@ -21,8 +21,8 @@ Attribute VB_Exposed = False
 '              modReplaceEngine, modExcelExport.
 '
 ' Note       : This is a plain data holder. Public fields are used deliberately
-'              for readability; the only logic is the LocationDescription helper
-'              and releasing the held CATIA reference on teardown.
+'              for readability; the only logic is releasing the held CATIA
+'              reference on teardown.
 '==============================================================================
 Option Explicit
 
@@ -42,20 +42,6 @@ Public ColumnIndex  As Long
 
 '--- Live CATIA reference (used for navigation / replacement) -----------------
 Public CatiaObject  As Object
-
-'------------------------------------------------------------------------------
-' Property : LocationDescription (read-only)
-' Purpose  : A single human-readable string describing where this annotation
-'            lives, for the status display and tool-tips.
-'------------------------------------------------------------------------------
-Public Property Get LocationDescription() As String
-    Dim loc As String
-    loc = "Sheet '" & SheetName & "', View '" & ViewName & "', " & ObjectType
-    If RowIndex > 0 Then
-        loc = loc & " (row " & RowIndex & ", col " & ColumnIndex & ")"
-    End If
-    LocationDescription = loc
-End Property
 
 '------------------------------------------------------------------------------
 ' Class teardown: release the COM reference so we never hold CATIA objects

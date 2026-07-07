@@ -68,14 +68,6 @@ Failed:
 End Function
 
 '------------------------------------------------------------------------------
-' Function : IsReady
-' Purpose  : True if the engine is currently started.
-'------------------------------------------------------------------------------
-Public Function IsReady() As Boolean
-    IsReady = Not (m_wordApp Is Nothing)
-End Function
-
-'------------------------------------------------------------------------------
 ' Function : IsCorrect
 ' Purpose  : Returns True if Word considers the word correctly spelled. Cached.
 '            On any transient Word error the word is treated as correct so the

@@ -90,7 +90,7 @@ Private Const COMPARE_TEXT   As Long = 1   ' case-insensitive
 Public Const MSG_READY            As String = "Ready."
 Public Const MSG_SCANNING         As String = "Scanning drawing..."
 Public Const MSG_CHECKING         As String = "Checking spelling..."
-Public Const MSG_COMPLETED        As String = "Completed."
+Public Const MSG_NO_ANNOTATIONS   As String = "Completed - no readable annotations were found."
 Public Const MSG_NO_ERRORS        As String = "Completed - no spelling mistakes found."
 Public Const MSG_ERRORS_FOUND     As String = "Completed - {0} error(s) found."   ' {0} = count
 Public Const MSG_NO_DOCUMENT      As String = "No CATIA document is open."
@@ -290,6 +290,44 @@ End Function
 Public Sub ReloadCompanyDictionary()
     Set m_ignoreWords = Nothing
 End Sub
+
+'------------------------------------------------------------------------------
+' Function : AddWordToDictionary
+' Purpose  : Appends a term to the company dictionary file and updates the
+'            in-memory ignore cache immediately, so the word is treated as
+'            correct for the rest of this session without needing a re-scan.
+' Params   : word - the term to accept (as flagged, e.g. spellErr.OriginalWord).
+' Returns  : True if the word is now ignored (already known, or appended
+'            successfully); False if the file could not be written.
+'------------------------------------------------------------------------------
+Public Function AddWordToDictionary(ByVal word As String) As Boolean
+    Dim fileNum As Integer
+
+    word = Trim$(word)
+    If LenB(word) = 0 Then Exit Function
+
+    EnsureIgnoreListLoaded
+    If m_ignoreWords.Exists(word) Then
+        AddWordToDictionary = True   ' already accepted - nothing to write
+        Exit Function
+    End If
+
+    On Error GoTo Fail
+    fileNum = FreeFile
+    Open DictionaryPath For Append As #fileNum
+    Print #fileNum, word
+    Close #fileNum
+    On Error GoTo 0
+
+    m_ignoreWords.Add word, True
+    AddWordToDictionary = True
+    Exit Function
+
+Fail:
+    On Error Resume Next
+    If fileNum <> 0 Then Close #fileNum
+    On Error GoTo 0
+End Function
 
 '==============================================================================
 ' PRIVATE HELPERS

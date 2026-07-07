@@ -10,8 +10,9 @@ Attribute VB_Name = "modReplaceEngine"
 '
 ' Scope rules (matches the brief and is documented for the user):
 '   * ReplaceOne  - replaces the word within the SELECTED error's annotation.
-'   * ReplaceAll  - replaces the word across EVERY annotation in the drawing.
-'   Both use whole-word matching so "the" never corrupts "theory".
+'   Every occurrence is reviewed and confirmed individually - there is no
+'   drawing-wide bulk replace, since each flagged word needs its own decision.
+'   Uses whole-word matching so "the" never corrupts "theory".
 '
 ' Supported writes : DrawingText (.Text), TableCell (.SetCellString).
 '                    Dimensions are read-only here (returning False) because
@@ -49,35 +50,6 @@ Public Function ReplaceOne(ByVal spellErr As clsSpellError, ByVal newWord As Str
 
 Failed:
     modErrorHandler.HandleError "modReplaceEngine.ReplaceOne", Err.Number, Err.Description
-End Function
-
-'------------------------------------------------------------------------------
-' Function : ReplaceAll
-' Purpose  : Replace oldWord with newWord in every pending matching error across
-'            the whole drawing.
-' Params   : errs    - the full Collection of clsSpellError.
-'            oldWord - the misspelled word to replace.
-'            newWord - the correction.
-' Returns  : Count of errors marked as replaced.
-'------------------------------------------------------------------------------
-Public Function ReplaceAll(ByVal errs As Collection, ByVal oldWord As String, _
-                           ByVal newWord As String) As Long
-    Dim i As Long
-    Dim spellErr As clsSpellError
-    Dim count As Long
-
-    If errs Is Nothing Then Exit Function
-
-    For i = 1 To errs.Count
-        Set spellErr = errs.Item(i)
-        If spellErr.Status = modConfig.STATUS_PENDING Then
-            If modUtilities.WordsEqual(spellErr.OriginalWord, oldWord, modConfig.CaseSensitive) Then
-                If ReplaceOne(spellErr, newWord) Then count = count + 1
-            End If
-        End If
-    Next i
-
-    ReplaceAll = count
 End Function
 
 '==============================================================================

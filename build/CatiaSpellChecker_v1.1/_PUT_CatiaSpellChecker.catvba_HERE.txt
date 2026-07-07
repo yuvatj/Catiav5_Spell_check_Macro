@@ -1,0 +1,24 @@
+==============================================================================
+  ACTION REQUIRED  -  copy the updated .catvba file into THIS folder
+==============================================================================
+
+This is the v1.1 package folder. It is complete except for the compiled CATIA
+VBA project itself, "CatiaSpellChecker.catvba" - that can only come from the
+test machine, after you've applied the v1.1 changes there.
+
+------------------------------------------------------------------------------
+HOW TO GET IT (once the test-machine steps are done and verified working)
+------------------------------------------------------------------------------
+  1. In CATIA's VBA editor: Debug -> Compile VBAProject (must finish with no
+     error dialog).
+  2. File -> Save.
+  3. Test it once from Tools -> Macro -> Macros... (select modMain -> Run)
+     to confirm everything still works before copying anything.
+  4. Find the file: Tools -> Macro -> Macro Libraries... shows its path
+     (e.g. D:\CATIA_SpellCheck\CatiaSpellChecker.catvba).
+  5. Copy that .catvba file INTO THIS FOLDER, next to TESTING.txt, named
+     exactly:  CatiaSpellChecker.catvba
+  6. Delete this reminder file.
+
+Then this folder can be zipped and shared, same as the v1.0 package was.
+==============================================================================
