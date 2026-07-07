@@ -21,12 +21,15 @@ Option Explicit
 ' Guards against the ShowError->ListIndex assignment re-triggering lstErrors_Click.
 Private m_updating As Boolean
 
-' Number of columns shown in the results list.
-Private Const LIST_COLUMNS As Long = 6
+' Number of columns shown in the results list. Status was dropped in v1.1: every
+' visible row is always Pending now (resolved items disappear from the list - see
+' modController.GetPendingErrors), so the column no longer carries information.
+Private Const LIST_COLUMNS As Long = 5
 
 ' Shared by lstErrors AND lstErrorsHeader so their columns can never drift apart -
-' this single string is the only place column widths are defined.
-Private Const LIST_COLUMN_WIDTHS As String = "70;70;75;75;85;55"   ' Word;Suggestion;Sheet;View;Type;Status
+' this single string is the only place column widths are defined. Freed width from
+' the removed Status column went to View, which was truncating real view names.
+Private Const LIST_COLUMN_WIDTHS As String = "90;100;85;130;95"   ' Word;Suggestion;Sheet;View;Type
 
 '==============================================================================
 ' FORM LIFECYCLE
@@ -48,12 +51,19 @@ Private Sub UserForm_Initialize()
     SetupHeaderRow
 
     ' The detail fields are display-only; the suggestion stays editable so the
-    ' user can adjust the proposed correction before replacing. Sheet/View/Status
-    ' are shown as list columns already, so they aren't duplicated here.
+    ' user can adjust the proposed correction before replacing. Sheet/View/Object
+    ' Type are shown as list columns already, so they aren't duplicated here.
     txtCurrentWord.Locked = True
     txtOriginalText.Locked = True
     txtOriginalText.ScrollBars = 2   ' fmScrollBarsVertical - full text is always
                                       ' reachable, never silently cut off
+
+    btnRefresh.Caption = "Re-scan"   ' "Refresh" undersold it - this reloads the
+                                      ' dictionary AND runs a full new scan
+
+    ArrangeActionButtons
+    SetAccelerators
+    ApplyModernTheme
 
     modController.BindForm Me
     ClearDisplay
@@ -83,7 +93,6 @@ Private Sub SetupHeaderRow()
     headerData(0, 2) = "Sheet"
     headerData(0, 3) = "View"
     headerData(0, 4) = "Object Type"
-    headerData(0, 5) = "Status"
 
     lstErrorsHeader.ColumnCount = LIST_COLUMNS
     lstErrorsHeader.ColumnWidths = LIST_COLUMN_WIDTHS
@@ -92,7 +101,8 @@ Private Sub SetupHeaderRow()
     lstErrorsHeader.SpecialEffect = 0 ' fmSpecialEffectFlat - a flat header bar
                                        ' sitting directly on top of the sunken
                                        ' data list below, not a second inset box
-    lstErrorsHeader.BackColor = RGB(230, 230, 230)   ' light gray - reads as a header
+    ' BackColor/ForeColor are set in ApplyModernTheme, not here - colour choices
+    ' live in one place so the look can be retuned without hunting for them.
 End Sub
 
 '------------------------------------------------------------------------------
@@ -101,6 +111,90 @@ End Sub
 '------------------------------------------------------------------------------
 Private Sub lstErrorsHeader_Click()
     lstErrorsHeader.ListIndex = -1
+End Sub
+
+'------------------------------------------------------------------------------
+' ArrangeActionButtons - groups the action row into two clusters: navigate/look
+' (Previous, Next, Reframe - nothing changes the drawing) and decide (Ignore,
+' Replace, Add to Dictionary - these change state), with a visible gap between
+' them. Left/Top/Width/Height are ordinary runtime properties, so this - like
+' the rest of the layout tuning below - needs no designer work; it ships the
+' moment this code-behind is pasted in.
+'------------------------------------------------------------------------------
+Private Sub ArrangeActionButtons()
+    btnPrev.Left = 12
+    btnNext.Left = 98
+    btnReframe.Left = 174
+
+    btnIgnore.Left = 290
+    btnReplace.Left = 366
+    btnAddToDictionary.Left = 452
+End Sub
+
+'------------------------------------------------------------------------------
+' SetAccelerators - one Alt+letter per button so a user working through a long
+' list doesn't need the mouse for every decision. Letters are chosen to be
+' unique across every button on the form (MSForms underlines the accelerator
+' letter in the caption automatically - no "&" needed, unlike native Win32).
+'------------------------------------------------------------------------------
+Private Sub SetAccelerators()
+    btnScan.Accelerator = "S"
+    btnRefresh.Accelerator = "c"           ' "Re-s-C-an" - "S" is already Scan's
+    btnExport.Accelerator = "X"
+    btnPrev.Accelerator = "P"
+    btnNext.Accelerator = "N"
+    btnReframe.Accelerator = "R"
+    btnIgnore.Accelerator = "I"
+    btnReplace.Accelerator = "L"           ' "Rep-L-ace" - "R" is already Reframe's
+    btnAddToDictionary.Accelerator = "D"
+End Sub
+
+'------------------------------------------------------------------------------
+' ApplyModernTheme - every colour/font choice in one place, so the look can be
+' retuned without hunting through the rest of the code. Every property here is
+' an ordinary runtime MSForms property (BackColor/ForeColor/Font/etc) - there is
+' no rounded-corner or gradient support in MSForms, so this stays a flat, native
+' look rather than chasing a web-style appearance that isn't achievable here.
+' The accent colour is modConfig's existing Excel-report header colour, so the
+' on-screen tool and the exported report read as one product.
+'------------------------------------------------------------------------------
+Private Sub ApplyModernTheme()
+    Dim ctl        As Control
+    Dim formBg     As Long
+    Dim readOnlyBg As Long
+    Dim editableBg As Long
+
+    formBg = RGB(248, 249, 250)
+    readOnlyBg = RGB(240, 241, 243)
+    editableBg = RGB(255, 255, 255)
+
+    Me.BackColor = formBg
+
+    ' Segoe UI (the Windows 10/11 system font) instead of the dated MSForms
+    ' default. Font is per-control in MSForms (it does not cascade from the
+    ' form like CSS), so every existing control is visited explicitly.
+    For Each ctl In Me.Controls
+        On Error Resume Next
+        ctl.Font.Name = "Segoe UI"
+        ctl.Font.Size = 9
+        On Error GoTo 0
+    Next ctl
+
+    ' Read-only vs editable is now visible at a glance, not just enforced by
+    ' the Locked property.
+    txtCurrentWord.BackColor = readOnlyBg
+    txtOriginalText.BackColor = readOnlyBg
+    txtSuggestion.BackColor = editableBg
+
+    ' Primary actions (start a scan, commit a fix) get the accent colour;
+    ' everything else stays the neutral default button style.
+    btnScan.BackColor = modConfig.EXPORT_HEADER_FILL_RGB
+    btnScan.ForeColor = modConfig.EXPORT_HEADER_FONT_RGB
+    btnReplace.BackColor = modConfig.EXPORT_HEADER_FILL_RGB
+    btnReplace.ForeColor = modConfig.EXPORT_HEADER_FONT_RGB
+
+    lstErrorsHeader.BackColor = modConfig.EXPORT_HEADER_FILL_RGB
+    lstErrorsHeader.ForeColor = modConfig.EXPORT_HEADER_FONT_RGB
 End Sub
 
 '==============================================================================
@@ -186,7 +280,6 @@ Public Sub PopulateErrors(ByVal errs As Collection)
                 data(i - 1, 2) = spellErr.SheetName
                 data(i - 1, 3) = spellErr.ViewName
                 data(i - 1, 4) = spellErr.ObjectType
-                data(i - 1, 5) = spellErr.Status
             Next i
             lstErrors.List = data
         End If

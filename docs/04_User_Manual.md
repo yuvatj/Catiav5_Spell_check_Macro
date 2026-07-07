@@ -19,16 +19,20 @@ in CATIA (there's no separate Close button - the window's own close box (X) work
 
 ## 3. The window at a glance
 
-- **Buttons (top):** Scan Drawing, Refresh, Export Report.
+- **Buttons (top):** Scan Drawing, Re-scan, Export Report.
 - **Current Error panel:** the selected mistake — Current Word, an editable Suggested Word, and
   the full Original Text it came from with the misspelled word marked »like this« so it's easy
-  to spot (scroll the box if the text is long). Sheet, View, Status and Object Type aren't
+  to spot (scroll the box if the text is long). Read-only fields are shaded pale grey; the one
+  field you can type in (Suggested Word) is white. Sheet, View, Status and Object Type aren't
   repeated here - they're already visible as list columns.
-- **Action buttons:** Previous, Next, Ignore, Reframe, Replace, Add to Dictionary.
+- **Action buttons:** grouped into two clusters - *Previous, Next, Reframe* (just looking around,
+  nothing changes), then a gap, then *Ignore, Replace, Add to Dictionary* (these decide the
+  outcome). Every button has an underlined Alt+letter shortcut (e.g. Alt+L for Replace, Alt+I
+  for Ignore) so you can work through a long list without reaching for the mouse.
 - **Results list:** every mistake still awaiting a decision — Word · Suggestion · Sheet · View ·
-  Object Type · Status, with a frozen header row that always stays aligned with the columns
-  below it. Handled items (Ignored / Replaced / Added to Dictionary) drop out of this list
-  immediately, and the *"Error X of Y"* count shrinks to match.
+  Object Type, with a frozen, colour-highlighted header row that always stays aligned with the
+  columns below it. Handled items (Ignored / Replaced / Added to Dictionary) drop out of this
+  list immediately, and the *"Error X of Y"* count shrinks to match.
 - **Status bar (bottom):** progress and result messages.
 
 ## 4. Scan
@@ -63,18 +67,20 @@ annotation and a valid unit/term in another.
 > Dimension text is shown and reported but is **not** auto-replaced (edit those manually in
 > CATIA); drawing texts and table cells are replaced normally.
 
-## 7. Refresh
+## 7. Re-scan
 
-Click **Refresh** to reload the company dictionary and re-scan — useful after you add new
-accepted terms to `CompanyDictionary.txt`.
+Click **Re-scan** to reload the company dictionary and run a full new scan — useful after you
+add new accepted terms to `CompanyDictionary.txt`. (This button was called "Refresh" in earlier
+versions - it does the same thing, renamed because it's a full re-scan, not just a display
+refresh.)
 
 ## 8. Export a report
 
 Click **Export Report**. Excel opens with a formatted worksheet (Date, Drawing Name, Sheet,
 View, Object Type, Original Word, Suggested Word, Original Text, Status). Save it from Excel
 wherever you like. This includes **every** mistake found this scan - Pending, Ignored, and
-Replaced - not just the ones still showing in the on-screen list, so it's a complete record of
-the session even after you've worked through it.
+Replaced, with their Status - not just the ones still showing in the on-screen list, so it's a
+complete record of the session even after you've worked through it.
 
 ---
 

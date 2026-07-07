@@ -22,7 +22,7 @@ to change things.
 | `modReplaceEngine`   | `ReplaceOne`                                                     |
 | `modExcelExport`     | `ExportToExcel`                                                  |
 | `modController`      | `RunScan`, `SelectError`, navigation/reframe/ignore/replace/add-to-dictionary/refresh/export, `BindForm`, `Cleanup` (session state; `GetPendingErrors` is Private) |
-| `frmSpellChecker`    | view: forwards events, `SetStatus/PopulateErrors/ShowError/ClearDisplay/SuggestionText` |
+| `frmSpellChecker`    | view: forwards events, `SetStatus/PopulateErrors/ShowError/ClearDisplay/SuggestionText`; `ArrangeActionButtons`/`SetAccelerators`/`ApplyModernTheme` (Private, run from `UserForm_Initialize` - see "Form theme & layout" below) |
 | `modMain`            | `CATMain` (entry point CATIA runs), `StartSpellChecker`           |
 
 ---
@@ -93,6 +93,29 @@ It's rebuilt several times per single user action (once each in `TryCurrent`, `P
 per-drawing error counts this costs microseconds, so passing one collection through by
 parameter isn't worth the extra complexity.
 
+## Form theme & layout (`frmSpellChecker`)
+
+Three `Private` subs, all called once from `UserForm_Initialize`, own everything visual so a
+control's design-time position/caption/colour is just a starting point, not the final state:
+
+- **`ApplyModernTheme`** — every colour and font in the form, in one place. Loops `Me.Controls`
+  to set `Font.Name`/`Font.Size` (MSForms' `Font` is per-control, it does not cascade from the
+  form), then sets read-only vs editable background colours and the accent colour on
+  `btnScan`/`btnReplace`/`lstErrorsHeader`. The accent reuses `modConfig.EXPORT_HEADER_FILL_RGB`
+  / `EXPORT_HEADER_FONT_RGB` rather than a new hard-coded colour, so the on-screen accent and the
+  Excel report header can never drift apart.
+- **`ArrangeActionButtons`** — sets `.Left` on the six action-row buttons to group them into a
+  navigate/look cluster and a decide cluster with a gap between them.
+- **`SetAccelerators`** — sets `.Accelerator` (a single letter) on every button. MSForms
+  underlines that letter in the caption automatically; no `&` in the caption text needed (unlike
+  native Win32 dialogs). Letters were chosen by hand to be unique across all nine buttons - if
+  you add a button, pick a letter not already in `SetAccelerators`.
+
+None of this needs designer work — `Left`, `Caption`, `BackColor`, `ForeColor`, `Font`, and
+`Accelerator` are ordinary runtime-settable MSForms properties, so the whole theme ships the
+moment the code-behind is pasted in. See `docs/07_FormDesign.md` → "Theme & styling (v1.1)" for
+the user-facing rationale (why flat, why this palette, why not dark mode).
+
 ## COM lifecycle & orphan-process checklist
 
 - Word: `StartEngine`/`StopEngine`; `StopEngine` always reached. ✔
@@ -120,13 +143,19 @@ late-bound enum values redefined as named local constants; parameters named `spe
 | Support replacing a new type           | add a `Case` in `modReplaceEngine.WriteBackText`.                      |
 | Add an export column                   | extend `BuildHeader` + `FillData` + `COL_COUNT` in `modExcelExport`.   |
 | Change a status-bar message            | edit the `MSG_*` constants in `modConfig`.                             |
+| Change the colour theme / font         | edit `ApplyModernTheme` in `frmSpellChecker` - one place, no designer work. |
+| Add/remove a results-list column       | edit `LIST_COLUMNS` + `LIST_COLUMN_WIDTHS` in `frmSpellChecker`, the header array in `SetupHeaderRow`, and the `data(i-1, n)` assignments in `PopulateErrors` - all three must stay in sync. |
+| Add a new action button                | needs designer work (draw the control) plus a click handler; also add it to `SetAccelerators` with an unused letter, and to `ArrangeActionButtons` if it should sit in a cluster. |
 
 ## Demo / test checklist
 
 1. No document open → Scan → friendly "no document" message.
 2. A `CATPart` active → Scan → "not a CATDrawing" message.
-3. A drawing with known typos → Scan → mistakes listed; correct words and `M8`/`Ø20`/`12mm`
-   ignored.
+3. A drawing with known typos → Scan → mistakes listed (5 columns: Word, Suggestion, Sheet,
+   View, Object Type - no Status column); correct words and `M8`/`Ø20`/`12mm` ignored. Form
+   opens with the accent theme applied (steel blue Scan Drawing/Replace buttons and list
+   header, Segoe UI font, grey read-only fields vs white Suggested Word) and every button's
+   accelerator letter underlined.
 4. Select an error → correct sheet/view activates, annotation highlights. If it's not visible,
    Reframe → view zooms/pans to it (works for Dimensions too, even though they can't be
    auto-replaced).
